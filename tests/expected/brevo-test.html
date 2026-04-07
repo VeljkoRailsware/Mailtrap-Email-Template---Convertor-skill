@@ -1,0 +1,15 @@
+<html>
+<body>
+  {{#if hasOrder}}
+    <p>Hi {{#if name}}{{name}}{{else}}there{{/if}},</p>
+    <p>Your order #{{orderNumber}} details:</p>
+    {{#each items}}
+      <p>{{this.name}} - {{this.price}}</p>
+    {{/each}}
+    <p>Total: {{total}}</p>
+    <p>Order date: {{ params.orderDate | date:"Y-m-d" }}</p>
+  {{else}}
+    <p>Hi {{#if name}}{{name}}{{else}}there{{/if}}, no orders yet.</p>
+  {{/if}}
+</body>
+</html>

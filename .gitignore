@@ -1,0 +1,11 @@
+# Test output (generated)
+tests/output/*.html
+tests/output/*.txt
+!tests/output/.gitkeep
+
+# OS
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc

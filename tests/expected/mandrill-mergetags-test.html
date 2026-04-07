@@ -1,0 +1,12 @@
+<html>
+<body>
+  <h1>Welcome {{fname}}!</h1>
+  {{#if company}}
+    <p>Thanks for joining from {{company}}.</p>
+  {{else}}
+    <p>Thanks for signing up.</p>
+  {{/if}}
+  <p>Your account ID is {{account_id}}.</p>
+  <div mc:edit="footer_content">Default footer</div>
+</body>
+</html>
