@@ -48,6 +48,17 @@ class ConversionResult:
     flags: list = field(default_factory=list)
 
 
+# Flag rules that leave unsupported syntax in the converted output.
+# These get commented out to prevent editor errors when pasting.
+COMMENTABLE_FLAG_RULES = {
+    "SG-F1", "SG-F2", "SG-F3", "SG-F4", "SG-F5", "SG-F6", "SG-F7",
+    "MG-F1", "MC-F1", "BR-F2", "BR-F3",
+}
+
+# Block helpers with opening and closing tags — the entire block is commented out.
+BLOCK_FLAG_RULES = {"SG-F2", "SG-F3", "SG-F4", "SG-F5", "SG-F6"}
+
+
 # ---------------------------------------------------------------------------
 # SendGrid
 # ---------------------------------------------------------------------------
@@ -429,6 +440,88 @@ def _track_line_changes(result: ConversionResult, original: str, converted: str,
             result.changes.append(Change(line=i, before=orig.strip(), after=conv.strip(), rule=rule))
 
 
+def _comment_out_flagged(converted: str, flags: list) -> str:
+    """Wrap flagged unsupported patterns in HTML comments to prevent editor errors."""
+    commentable = [f for f in flags if f.rule in COMMENTABLE_FLAG_RULES]
+    if not commentable:
+        return converted
+
+    lines = converted.split("\n")
+
+    # Identify block ranges (opening + closing flag pairs sharing the same rule)
+    block_ranges = {}
+    for flag in commentable:
+        if flag.rule in BLOCK_FLAG_RULES:
+            if flag.rule not in block_ranges:
+                block_ranges[flag.rule] = {
+                    "start": flag.line, "end": flag.line, "message": flag.message
+                }
+            else:
+                entry = block_ranges[flag.rule]
+                entry["start"] = min(entry["start"], flag.line)
+                entry["end"] = max(entry["end"], flag.line)
+                if "Closing tag" not in flag.message:
+                    entry["message"] = flag.message
+
+    # Map block start lines for quick lookup
+    block_starts = {}
+    block_member_lines = set()
+    for rule, info in block_ranges.items():
+        block_starts[info["start"]] = {
+            "end": info["end"], "message": info["message"], "rule": rule
+        }
+        for l in range(info["start"], info["end"] + 1):
+            block_member_lines.add(l)
+
+    # Collect single-line flags (not part of any block)
+    single_flags = {}
+    for flag in commentable:
+        if flag.rule not in BLOCK_FLAG_RULES and flag.line not in single_flags:
+            single_flags[flag.line] = (flag.message, flag.rule)
+
+    # Rebuild the output with comments
+    new_lines = []
+    i = 0
+    while i < len(lines):
+        line_num = i + 1
+
+        if line_num in block_starts:
+            info = block_starts[line_num]
+            new_lines.append(
+                f"<!-- FLAGGED [{info['rule']}]: {info['message']}"
+            )
+            for j in range(line_num, info["end"] + 1):
+                new_lines.append(lines[j - 1])
+            new_lines.append("-->")
+            i = info["end"] - 1  # end is 1-indexed; after i += 1 we resume correctly
+        elif line_num in block_member_lines:
+            new_lines.append(lines[i])
+        elif line_num in single_flags:
+            message, rule = single_flags[line_num]
+            safe_line = lines[i].replace("--", "- -")
+            new_lines.append(f"<!-- FLAGGED [{rule}]: {message} -->")
+            new_lines.append(f"<!-- {safe_line} -->")
+        else:
+            new_lines.append(lines[i])
+
+        i += 1
+
+    return "\n".join(new_lines)
+
+
+def _add_flag_warning(converted: str, flags: list) -> str:
+    """Prepend a warning comment when the converted template has flags."""
+    flag_count = sum(1 for f in flags if "Closing tag" not in f.message)
+    warning = (
+        f"<!-- WARNING: This converted template contains {flag_count} flagged "
+        f"pattern(s) that must be resolved before use.\n"
+        f"     Unsupported syntax has been commented out to prevent editor "
+        f"errors (search for \"FLAGGED\").\n"
+        f"     See the .report.txt file for full details and guidance. -->"
+    )
+    return warning + "\n" + converted
+
+
 def generate_report(filepath: str, result: ConversionResult) -> str:
     """Generate a human-readable report for a single file conversion."""
     lines = []
@@ -521,9 +614,15 @@ def convert_file(provider: str, input_path: Path, output_dir: Path) -> Conversio
     converter = PROVIDERS[provider]
     result = converter(html)
 
+    # Post-process: comment out flagged patterns and add warning header
+    output_html = result.converted
+    if result.flags:
+        output_html = _comment_out_flagged(output_html, result.flags)
+        output_html = _add_flag_warning(output_html, result.flags)
+
     # Write converted file
     output_path = output_dir / input_path.name
-    output_path.write_text(result.converted, encoding="utf-8")
+    output_path.write_text(output_html, encoding="utf-8")
 
     # Write report
     report_path = output_dir / f"{input_path.stem}.report.txt"

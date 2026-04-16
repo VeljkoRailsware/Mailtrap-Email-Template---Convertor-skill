@@ -49,6 +49,10 @@ Where `{skill_dir}` is the directory containing this SKILL.md file.
 
 Read the `.report.txt` file(s) generated alongside each converted template. For bulk conversions, also read `_summary.txt`.
 
+**Note:** When flags are present, the script automatically:
+- Prepends a `<!-- WARNING: ... -->` comment at the top of the converted file
+- Wraps unsupported syntax in `<!-- FLAGGED [RULE]: message -->` HTML comments so the file can be pasted into the Mailtrap editor without triggering parser errors
+
 ### Step 3: Handle flags (Deep mode)
 
 For each flag in the report:
@@ -118,9 +122,11 @@ If the user pastes template HTML directly in chat instead of providing a file pa
 
 1. Identify the source provider (ask if not stated).
 2. Apply the conversion rules from `references/conversion-rules.md` directly using LLM intelligence.
-3. Present the converted Handlebars output with a list of changes made.
-4. Flag any patterns that need app-layer changes.
-5. Offer to save the result to a file.
+3. **Comment out unsupported syntax** in the converted output by wrapping it in `<!-- FLAGGED [RULE]: message -->` HTML comments (same format as the script). This prevents editor errors when the user pastes the output into Mailtrap.
+4. If there are flags, prepend a `<!-- WARNING: ... -->` comment at the top of the converted output noting how many flagged patterns need resolution.
+5. Present the converted Handlebars output with a list of changes made.
+6. Flag any patterns that need app-layer changes.
+7. Offer to save the result to a file.
 
 This mode always uses Deep mode (LLM) since there is no file to pass to the script.
 
